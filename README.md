@@ -4,6 +4,7 @@
 
 - 網址：https://jyshiau.github.io/lulighttax/
 - 開啟後要先登入（帳號 `admin`）。
+- 報價單：https://jyshiau.github.io/lulighttax/quote.html （填好後按「送出並產生 PDF」，會下載一頁 A4 的 PDF；本公司資料與送出紀錄存在該裝置）
 - 用 Chrome 打開後可從選單「加到主畫面」，像 App 一樣使用。
 
 ## 跨裝置同步（Firebase）
