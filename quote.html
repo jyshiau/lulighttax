@@ -63,7 +63,7 @@ textarea{min-height:56px;resize:vertical}
 .sheet .title p{margin:2px 0 0;font-size:12px;color:#555;letter-spacing:1px}
 .sheet table.info{width:100%;border-collapse:collapse;margin-top:14px}
 .sheet table.info td{padding:4px 8px;border:1px solid #d9cfc5;vertical-align:top}
-.sheet table.info td.k{background:#f5efe8;color:#5b3a29;width:84px;white-space:nowrap;font-weight:700}
+.sheet table.info td.k{background:#f5efe8;color:#5b3a29;width:92px;white-space:nowrap;font-weight:700}
 .sheet table.items{width:100%;border-collapse:collapse;margin-top:14px}
 .sheet table.items th{background:#5b3a29;color:#fff;font-weight:700;padding:6px 6px;font-size:12.5px}
 .sheet table.items td{padding:6px 6px;border-bottom:1px solid #e3d9cf;vertical-align:top}
@@ -95,12 +95,25 @@ textarea{min-height:56px;resize:vertical}
 <div class="wrap">
 <div class="form">
 
-  <details class="card" id="coCard">
-    <summary>本公司資料（存在這台裝置，下次自動帶入）</summary>
+  <div class="card">
+    <h2>報價單位</h2>
     <div class="grid">
-      <div class="full"><label>公司名稱</label><input data-co="name" value="璐光咖啡"></div>
+      <div class="full"><label>報價單位</label>
+        <select data-f="unit">
+          <option>璐光咖啡</option>
+          <option>粒子數位品牌有限公司</option>
+        </select>
+      </div>
       <div><label>統一編號</label><input data-co="taxId" inputmode="numeric"></div>
-      <div><label>電話</label><input data-co="phone" inputmode="tel"></div>
+      <div><label>聯絡人</label><input data-co="contact"></div>
+      <div><label>聯絡電話</label><input data-co="phone" inputmode="tel"></div>
+    </div>
+    <p style="margin:8px 0 0;font-size:12px;color:var(--muted)">每個報價單位的資料分開記在這台裝置，下次自動帶入。</p>
+  </div>
+
+  <details class="card" id="coCard">
+    <summary>報價單位其他資料（選填）</summary>
+    <div class="grid">
       <div class="full"><label>地址</label><input data-co="address"></div>
       <div><label>Email</label><input data-co="email" inputmode="email"></div>
       <div><label>匯款帳戶（銀行／帳號）</label><input data-co="bank"></div>
@@ -113,10 +126,9 @@ textarea{min-height:56px;resize:vertical}
   <div class="card">
     <h2>報價資訊</h2>
     <div class="grid">
-      <div><label>報價單號</label><input data-f="no"></div>
+      <div><label>估價單號</label><input data-f="no"></div>
       <div><label>報價日期</label><input type="date" data-f="date"></div>
       <div><label>有效期限</label><input type="date" data-f="validUntil"></div>
-      <div><label>承辦人</label><input data-f="staff"></div>
     </div>
   </div>
 
@@ -124,11 +136,19 @@ textarea{min-height:56px;resize:vertical}
     <h2>客戶資料</h2>
     <div class="grid">
       <div class="full"><label>客戶名稱 <b>*</b></label><input data-f="cName"></div>
-      <div><label>統一編號</label><input data-f="cTaxId" inputmode="numeric"></div>
-      <div><label>聯絡人</label><input data-f="cContact"></div>
-      <div><label>電話</label><input data-f="cPhone" inputmode="tel"></div>
-      <div><label>Email</label><input data-f="cEmail" inputmode="email"></div>
-      <div class="full"><label>地址</label><input data-f="cAddress"></div>
+      <div><label>客戶統編</label><input data-f="cTaxId" inputmode="numeric"></div>
+      <div><label>客戶聯絡人</label><input data-f="cContact"></div>
+      <div><label>客戶聯絡人電話</label><input data-f="cPhone" inputmode="tel"></div>
+      <div class="full"><label>送貨地址</label><input data-f="cAddress"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>交貨</h2>
+    <div class="grid">
+      <div><label>交貨日期</label><input type="date" data-f="dDate"></div>
+      <div><label>交貨時間</label><input type="time" data-f="dTime"></div>
+      <div class="full"><label>交貨方式</label><input data-f="dMethod" placeholder="例：專人送達／宅配／自取"></div>
     </div>
   </div>
 
@@ -151,7 +171,6 @@ textarea{min-height:56px;resize:vertical}
   <div class="card">
     <h2>條件與備註</h2>
     <label>付款方式</label><input data-f="payment">
-    <label>交貨／服務日期與地點</label><input data-f="delivery">
     <label>備註</label><textarea data-f="note"></textarea>
   </div>
 
@@ -179,7 +198,6 @@ textarea{min-height:56px;resize:vertical}
 const LS_CO = "luguang-quote-company", LS_HIST = "luguang-quote-history", LS_DRAFT = "luguang-quote-draft";
 const DEFAULTS = {
   payment: "簽約後付訂金 50%，完成後 7 日內付清尾款。",
-  delivery: "",
   note: "1. 本報價單自報價日起有效至有效期限止。\n2. 如同意本報價，請簽章後回傳，即視為正式訂單。",
 };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -190,7 +208,16 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert("儲存失敗（可能是圖片太大）：" + e.message); } };
 const today = (addDays = 0) => { const d = new Date(); d.setDate(d.getDate() + addDays); return d.toLocaleDateString("sv-SE"); };
 
-let co = load(LS_CO, {});
+const UNIT_DEFAULTS = { taxId: "94167729" };
+let profiles = load(LS_CO, {});
+if (profiles.name !== undefined || profiles.phone !== undefined) profiles = {}; // 舊格式
+let co = {};
+function useUnit(u) {
+  profiles[u] = co = { ...UNIT_DEFAULTS, ...(profiles[u] || {}), name: u };
+  $$("[data-co]").forEach(el => el.value = co[el.dataset.co] ?? "");
+  showThumbs();
+}
+const saveCo = () => save(LS_CO, profiles);
 let items = [];
 
 function nextNo() {
@@ -201,14 +228,15 @@ function nextNo() {
 function blankItem() { return { name: "", spec: "", qty: 1, unit: "", price: "" }; }
 
 function fresh() {
+  const unit = fieldEls().unit.value || "璐光咖啡";
   $$("[data-f]").forEach(el => el.value = "");
-  setForm({ no: nextNo(), date: today(), validUntil: today(30), taxMode: "add", ...DEFAULTS });
+  setForm({ unit, no: nextNo(), date: today(), validUntil: today(30), taxMode: "add", ...DEFAULTS });
   items = [blankItem()];
   renderItems(); update();
 }
 function fieldEls() { const o = {}; $$("[data-f]").forEach(el => o[el.dataset.f] = el); return o; }
 function getForm() { const o = {}; $$("[data-f]").forEach(el => o[el.dataset.f] = el.value.trim()); o.items = items.map(i => ({...i})); return o; }
-function setForm(d) { const els = fieldEls(); for (const k in d) if (els[k]) els[k].value = d[k] ?? ""; if (d.items) items = d.items.map(i => ({...i})); }
+function setForm(d) { const els = fieldEls(); for (const k in d) if (els[k]) els[k].value = d[k] ?? ""; if (d.items) items = d.items.map(i => ({...i})); useUnit(els.unit.value || "璐光咖啡"); }
 
 function calc(d) {
   const lines = d.items.filter(i => i.name.trim() || num(i.price));
@@ -272,7 +300,8 @@ $("#addItem").onclick = () => { items.push(blankItem()); renderItems(); update()
 
 function sheetHTML(d) {
   const c = calc(d);
-  const coLine = [co.taxId && "統編 " + co.taxId, co.phone && "電話 " + co.phone, co.email].filter(Boolean).map(esc).join("　");
+  const coLine = [co.taxId && "統一編號 " + co.taxId, co.email].filter(Boolean).map(esc).join("　");
+  const coLine2 = [co.contact && "聯絡人 " + co.contact, co.phone && "電話 " + co.phone].filter(Boolean).map(esc).join("　");
   const rows = c.lines.map((i, k) => `<tr>
       <td class="c">${k + 1}</td>
       <td>${esc(i.name)}${i.spec ? `<div class="spec">${esc(i.spec)}</div>` : ""}</td>
@@ -280,21 +309,21 @@ function sheetHTML(d) {
       <td class="r">${money(num(i.price))}</td><td class="r">${money(num(i.qty) * num(i.price))}</td></tr>`).join("")
     || `<tr><td colspan="6" class="c" style="color:#aaa;padding:18px">（尚未填寫品項）</td></tr>`;
   const taxLabel = d.taxMode === "add" ? "營業稅 5%" : d.taxMode === "incl" ? "營業稅 5%（內含）" : "營業稅";
-  const terms = [["付款方式", d.payment], ["交貨／服務", d.delivery], ["匯款帳戶", co.bank], ["備註", d.note]].filter(t => t[1]);
+  const terms = [["付款方式", d.payment], ["匯款帳戶", co.bank], ["備註", d.note]].filter(t => t[1]);
   return `<div class="sheet">
     <div class="top">
       <div class="co">${co.logo ? `<img src="${co.logo}">` : ""}<div>
         <h1>${esc(co.name || "璐光咖啡")}</h1>
-        ${co.address ? `<p>${esc(co.address)}</p>` : ""}${coLine ? `<p>${coLine}</p>` : ""}
+        ${co.address ? `<p>${esc(co.address)}</p>` : ""}${coLine ? `<p>${coLine}</p>` : ""}${coLine2 ? `<p>${coLine2}</p>` : ""}
       </div></div>
       <div class="title"><h2>報價單</h2><p>QUOTATION</p></div>
     </div>
     <table class="info">
-      <tr><td class="k">客戶名稱</td><td>${esc(d.cName)}</td><td class="k">報價單號</td><td>${esc(d.no)}</td></tr>
-      <tr><td class="k">統一編號</td><td>${esc(d.cTaxId)}</td><td class="k">報價日期</td><td>${esc(d.date)}</td></tr>
-      <tr><td class="k">聯絡人</td><td>${esc(d.cContact)}</td><td class="k">有效期限</td><td>${esc(d.validUntil)}</td></tr>
-      <tr><td class="k">電話</td><td>${esc(d.cPhone)}</td><td class="k">承辦人</td><td>${esc(d.staff)}</td></tr>
-      <tr><td class="k">Email</td><td>${esc(d.cEmail)}</td><td class="k">地址</td><td>${esc(d.cAddress)}</td></tr>
+      <tr><td class="k">客戶名稱</td><td>${esc(d.cName)}</td><td class="k">估價單號</td><td>${esc(d.no)}</td></tr>
+      <tr><td class="k">客戶統編</td><td>${esc(d.cTaxId)}</td><td class="k">報價日期</td><td>${esc(d.date)}</td></tr>
+      <tr><td class="k">客戶聯絡人</td><td>${esc(d.cContact)}</td><td class="k">有效期限</td><td>${esc(d.validUntil)}</td></tr>
+      <tr><td class="k">聯絡人電話</td><td>${esc(d.cPhone)}</td><td class="k">交貨日期</td><td>${esc(d.dDate)}${d.dTime ? "　" + esc(d.dTime) : ""}</td></tr>
+      <tr><td class="k">送貨地址</td><td>${esc(d.cAddress)}</td><td class="k">交貨方式</td><td>${esc(d.dMethod)}</td></tr>
     </table>
     <table class="items">
       <tr><th style="width:34px">#</th><th style="text-align:left">品名／規格</th><th style="width:60px">數量</th><th style="width:52px">單位</th><th style="width:86px">單價</th><th style="width:96px">金額</th></tr>
@@ -336,10 +365,8 @@ addEventListener("resize", fitPreview);
 $$("[data-f]").forEach(el => el.addEventListener("input", update));
 
 // 本公司資料
-$$("[data-co]").forEach(el => {
-  if (co[el.dataset.co] !== undefined) el.value = co[el.dataset.co];
-  el.addEventListener("input", () => { co[el.dataset.co] = el.value.trim(); save(LS_CO, co); update(); });
-});
+$$("[data-co]").forEach(el => el.addEventListener("input", () => { co[el.dataset.co] = el.value.trim(); saveCo(); update(); }));
+fieldEls().unit.addEventListener("change", e => { useUnit(e.target.value); update(); });
 function showThumbs() { ["logo", "stamp"].forEach(k => { const t = $("#" + k + "Thumb"); t.hidden = !co[k]; if (co[k]) t.src = co[k]; }); }
 $$("[data-img]").forEach(el => el.addEventListener("change", () => {
   const f = el.files[0]; if (!f) return;
@@ -348,12 +375,11 @@ $$("[data-img]").forEach(el => el.addEventListener("change", () => {
     const s = Math.min(1, 400 / Math.max(img.width, img.height));
     const cv = document.createElement("canvas"); cv.width = img.width * s; cv.height = img.height * s;
     cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-    co[el.dataset.img] = cv.toDataURL("image/png"); save(LS_CO, co); showThumbs(); update(); URL.revokeObjectURL(img.src);
+    co[el.dataset.img] = cv.toDataURL("image/png"); saveCo(); showThumbs(); update(); URL.revokeObjectURL(img.src);
   };
   img.src = URL.createObjectURL(f);
 }));
-$("#clearImgs").onclick = () => { delete co.logo; delete co.stamp; save(LS_CO, co); $$("[data-img]").forEach(e => e.value = ""); showThumbs(); update(); };
-if (!co.name && !co.phone) $("#coCard").open = true;
+$("#clearImgs").onclick = () => { delete co.logo; delete co.stamp; saveCo(); $$("[data-img]").forEach(e => e.value = ""); showThumbs(); update(); };
 
 // 送出 → 一頁 A4 PDF
 async function makePDF(d) {
@@ -413,7 +439,7 @@ $("#hist").addEventListener("click", e => {
 $("#newQuote").onclick = () => { if (confirm("清空目前內容，開一張新的報價單？")) fresh(); };
 
 // 啟動：有草稿就接著編
-showThumbs(); renderHist();
+useUnit("璐光咖啡"); renderHist();
 const draft = load(LS_DRAFT, null);
 if (draft && draft.items) { setForm(draft); renderItems(); update(); } else fresh();
 </script>
