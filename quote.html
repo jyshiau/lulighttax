@@ -31,7 +31,7 @@ input,select,textarea{width:100%;font-size:16px;font-family:inherit;padding:9px 
 input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);border-color:transparent}
 textarea{min-height:56px;resize:vertical}
 .item{border:1px solid var(--line);border-radius:10px;padding:4px 10px 10px;margin-top:10px;position:relative}
-.item .grid{grid-template-columns:2fr 1fr 1fr 1.3fr}
+.item .grid{grid-template-columns:1fr 1fr 1.2fr}
 .item .del{position:absolute;top:6px;right:8px;border:0;background:none;color:var(--warn);font-size:13px;cursor:pointer}
 .item .amt{font-size:13px;color:var(--muted);text-align:right;margin-top:6px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:11px;padding:12px 16px;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer}
@@ -75,6 +75,7 @@ textarea{min-height:56px;resize:vertical}
 .sheet .words{flex:1;align-self:flex-end;font-size:12.5px;color:#5b3a29}
 .sheet table.tot{border-collapse:collapse;min-width:250px}
 .sheet table.tot td{padding:4px 10px}
+.sheet table.tot tr.bal td{font-weight:700;color:#5b3a29}
 .sheet table.tot tr.grand td{border-top:2px solid #5b3a29;font-size:16px;font-weight:700;color:#5b3a29}
 .sheet .terms{margin-top:16px;border:1px solid #d9cfc5;border-radius:4px;padding:8px 12px;font-size:12px}
 .sheet .terms h3{margin:0 0 4px;font-size:13px;color:#5b3a29}
@@ -156,14 +157,8 @@ textarea{min-height:56px;resize:vertical}
     <h2>品項 <button class="btn secondary small" type="button" id="addItem">＋ 新增品項</button></h2>
     <div id="items"></div>
     <div class="grid" style="margin-top:6px">
-      <div><label>稅別</label>
-        <select data-f="taxMode">
-          <option value="add">未稅價，另加營業稅 5%</option>
-          <option value="incl">含稅價（已含 5%）</option>
-          <option value="none">免稅／不開發票</option>
-        </select>
-      </div>
       <div><label>折扣金額（可空白）</label><input data-f="discount" type="number" min="0" inputmode="numeric"></div>
+      <div><label>訂金 <button class="btn secondary small" type="button" id="dep50" style="padding:2px 8px;font-size:12px">帶入總計 50%</button></label><input data-f="deposit" type="number" min="0" inputmode="numeric"></div>
     </div>
     <div class="totals" id="formTotals"></div>
   </div>
@@ -197,7 +192,7 @@ textarea{min-height:56px;resize:vertical}
 "use strict";
 const LS_CO = "luguang-quote-company", LS_HIST = "luguang-quote-history", LS_DRAFT = "luguang-quote-draft";
 const DEFAULTS = {
-  payment: "簽約後付訂金 50%，完成後 7 日內付清尾款。",
+  payment: "簽約時支付訂金，尾款於交貨後 7 日內付清。",
   note: "1. 本報價單自報價日起有效至有效期限止。\n2. 如同意本報價，請簽章後回傳，即視為正式訂單。",
 };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -225,12 +220,12 @@ function nextNo() {
   const n = load(LS_HIST, []).filter(h => (h.no || "").startsWith("Q" + ymd)).length + 1;
   return `Q${ymd}-${String(n).padStart(2, "0")}`;
 }
-function blankItem() { return { name: "", spec: "", qty: 1, unit: "", price: "" }; }
+function blankItem() { return { name: "", spec: "", qty: 1, price: "", note: "" }; }
 
 function fresh() {
   const unit = fieldEls().unit.value || "璐光咖啡";
   $$("[data-f]").forEach(el => el.value = "");
-  setForm({ unit, no: nextNo(), date: today(), validUntil: today(30), taxMode: "add", ...DEFAULTS });
+  setForm({ unit, no: nextNo(), date: today(), validUntil: today(30), ...DEFAULTS });
   items = [blankItem()];
   renderItems(); update();
 }
@@ -241,13 +236,13 @@ function setForm(d) { const els = fieldEls(); for (const k in d) if (els[k]) els
 function calc(d) {
   const lines = d.items.filter(i => i.name.trim() || num(i.price));
   const gross = lines.reduce((s, i) => s + Math.round(num(i.qty) * num(i.price)), 0);
+  // 合計 → 扣折扣 = 未稅金額 → 營業稅 5%（四捨五入到元）→ 總計 → 扣訂金 = 尾款
   const disc = Math.min(num(d.discount), gross);
-  const base = gross - disc;
-  let sub, tax, total;
-  if (d.taxMode === "add") { sub = base; tax = Math.round(base * 0.05); total = sub + tax; }
-  else if (d.taxMode === "incl") { total = base; sub = Math.round(base / 1.05); tax = total - sub; }
-  else { sub = base; tax = 0; total = base; }
-  return { lines, gross, disc, sub, tax, total };
+  const sub = gross - disc;
+  const tax = Math.round(sub * 0.05);
+  const total = sub + tax;
+  const deposit = Math.min(Math.round(num(d.deposit)), total);
+  return { lines, gross, disc, sub, tax, total, deposit, balance: total - deposit };
 }
 
 // 金額轉國字大寫：新台幣 壹萬貳仟參佰元整
@@ -278,11 +273,11 @@ function renderItems() {
       ${items.length > 1 ? `<button class="del" type="button" data-del="${i}">刪除</button>` : ""}
       <div class="grid">
         <div style="grid-column:1/-1"><label>品名 ${i + 1}</label><input data-k="name" value="${esc(it.name)}" placeholder="例：咖啡外燴（50 人份）"></div>
-        <div style="grid-column:1/-1"><label>規格／說明</label><input data-k="spec" value="${esc(it.spec)}"></div>
-        <div><label>單價</label><input data-k="price" type="number" min="0" inputmode="decimal" value="${esc(it.price)}"></div>
+        <div style="grid-column:1/-1"><label>規格</label><input data-k="spec" value="${esc(it.spec)}"></div>
         <div><label>數量</label><input data-k="qty" type="number" min="0" inputmode="decimal" value="${esc(it.qty)}"></div>
-        <div><label>單位</label><input data-k="unit" value="${esc(it.unit)}" placeholder="杯／份"></div>
-        <div><label>金額</label><input disabled class="amtv" value="${money(num(it.qty) * num(it.price))}"></div>
+        <div><label>單價</label><input data-k="price" type="number" min="0" inputmode="decimal" value="${esc(it.price)}"></div>
+        <div><label>小計</label><input disabled class="amtv" value="${money(num(it.qty) * num(it.price))}"></div>
+        <div style="grid-column:1/-1"><label>備註</label><input data-k="note" value="${esc(it.note)}"></div>
       </div>
     </div>`).join("");
 }
@@ -296,7 +291,7 @@ $("#items").addEventListener("click", e => {
   const i = e.target.dataset.del; if (i === undefined) return;
   items.splice(+i, 1); renderItems(); update();
 });
-$("#addItem").onclick = () => { items.push(blankItem()); renderItems(); update(); $$("#items .item input")[(items.length - 1) * 5]?.focus(); };
+$("#addItem").onclick = () => { items.push(blankItem()); renderItems(); update(); $$("#items .item input")[(items.length - 1) * 6]?.focus(); };
 
 function sheetHTML(d) {
   const c = calc(d);
@@ -304,11 +299,11 @@ function sheetHTML(d) {
   const coLine2 = [co.contact && "聯絡人 " + co.contact, co.phone && "電話 " + co.phone].filter(Boolean).map(esc).join("　");
   const rows = c.lines.map((i, k) => `<tr>
       <td class="c">${k + 1}</td>
-      <td>${esc(i.name)}${i.spec ? `<div class="spec">${esc(i.spec)}</div>` : ""}</td>
-      <td class="r">${esc(i.qty)}</td><td class="c">${esc(i.unit)}</td>
-      <td class="r">${money(num(i.price))}</td><td class="r">${money(num(i.qty) * num(i.price))}</td></tr>`).join("")
-    || `<tr><td colspan="6" class="c" style="color:#aaa;padding:18px">（尚未填寫品項）</td></tr>`;
-  const taxLabel = d.taxMode === "add" ? "營業稅 5%" : d.taxMode === "incl" ? "營業稅 5%（內含）" : "營業稅";
+      <td>${esc(i.name)}</td><td class="spec">${esc(i.spec)}</td>
+      <td class="r">${esc(i.qty)}</td>
+      <td class="r">${money(num(i.price))}</td><td class="r">${money(num(i.qty) * num(i.price))}</td>
+      <td class="spec">${esc(i.note)}</td></tr>`).join("")
+    || `<tr><td colspan="7" class="c" style="color:#aaa;padding:18px">（尚未填寫品項）</td></tr>`;
   const terms = [["付款方式", d.payment], ["匯款帳戶", co.bank], ["備註", d.note]].filter(t => t[1]);
   return `<div class="sheet">
     <div class="top">
@@ -326,16 +321,19 @@ function sheetHTML(d) {
       <tr><td class="k">送貨地址</td><td>${esc(d.cAddress)}</td><td class="k">交貨方式</td><td>${esc(d.dMethod)}</td></tr>
     </table>
     <table class="items">
-      <tr><th style="width:34px">#</th><th style="text-align:left">品名／規格</th><th style="width:60px">數量</th><th style="width:52px">單位</th><th style="width:86px">單價</th><th style="width:96px">金額</th></tr>
+      <tr><th style="width:30px">#</th><th style="text-align:left;width:160px">品名</th><th style="text-align:left">規格</th><th style="width:52px">數量</th><th style="width:76px">單價</th><th style="width:86px">小計</th><th style="text-align:left;width:120px">備註</th></tr>
       ${rows}
     </table>
     <div class="sum">
       <div class="words">總計新台幣：${chineseAmount(c.total)}</div>
       <table class="tot">
-        ${c.disc ? `<tr><td>合計</td><td class="r">${money(c.gross)}</td></tr><tr><td>折扣</td><td class="r">-${money(c.disc)}</td></tr>` : ""}
-        <tr><td>${d.taxMode === "incl" ? "未稅金額" : "小計"}</td><td class="r">${money(c.sub)}</td></tr>
-        <tr><td>${taxLabel}</td><td class="r">${money(c.tax)}</td></tr>
+        <tr><td>合計金額</td><td class="r">${money(c.gross)}</td></tr>
+        <tr><td>折扣金額</td><td class="r">${c.disc ? "-" + money(c.disc) : "0"}</td></tr>
+        <tr><td>未稅金額</td><td class="r">${money(c.sub)}</td></tr>
+        <tr><td>營業稅（5%）</td><td class="r">${money(c.tax)}</td></tr>
         <tr class="grand"><td>總計 NT$</td><td class="r">${money(c.total)}</td></tr>
+        <tr><td>訂金</td><td class="r">${money(c.deposit)}</td></tr>
+        <tr class="bal"><td>尾款</td><td class="r">${money(c.balance)}</td></tr>
       </table>
     </div>
     ${terms.length ? `<div class="terms">${terms.map(t => `<h3>${t[0]}</h3><div>${esc(t[1])}</div>`).join("")}</div>` : ""}
@@ -356,13 +354,14 @@ function fitPreview() {
 }
 function update() {
   const d = getForm(), c = calc(d);
-  $("#formTotals").innerHTML = `小計 ${money(c.sub)}　稅額 ${money(c.tax)}<br><strong>總計 NT$ ${money(c.total)}</strong>`;
+  $("#formTotals").innerHTML = `合計 ${money(c.gross)}　折扣 ${money(c.disc)}　未稅 ${money(c.sub)}　營業稅 ${money(c.tax)}<br><strong>總計 NT$ ${money(c.total)}</strong><br>訂金 ${money(c.deposit)}　尾款 ${money(c.balance)}`;
   $("#previewScale").innerHTML = sheetHTML(d);
   fitPreview();
   save(LS_DRAFT, d);
 }
 addEventListener("resize", fitPreview);
 $$("[data-f]").forEach(el => el.addEventListener("input", update));
+$("#dep50").onclick = () => { fieldEls().deposit.value = Math.round(calc(getForm()).total / 2); update(); };
 
 // 本公司資料
 $$("[data-co]").forEach(el => el.addEventListener("input", () => { co[el.dataset.co] = el.value.trim(); saveCo(); update(); }));
